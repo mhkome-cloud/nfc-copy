@@ -116,13 +116,17 @@
 
   <div class="notice">
     <strong>セキュリティ上の注意</strong>
-    このページのURLにはパスワード情報が含まれています。ご自身の端末以外で読み取った場合は、使用後に必ずブラウザの「閲覧履歴」を削除してください。
+    アドレスバーのパスワード表記は自動消去されますが、端末やブラウザ（Safari等）の仕様により「閲覧履歴」に元のURLが残る場合があります。共用端末で読み取った場合は、使用後に必ず履歴を削除してください。
   </div>
 </div>
 
 <script>
   const rawHash = location.hash.slice(1);
   const pass = rawHash ? decodeURIComponent(rawHash) : "";
+
+  if (rawHash) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   
   const passDisplay = document.getElementById('passDisplay');
   const toggleBtn = document.getElementById('toggleBtn');
