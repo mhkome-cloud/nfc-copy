@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Generator (Local Only)</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --success: #10b981;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .card {
+    background-color: var(--card);
+    width: 100%;
+    max-width: 440px;
+    padding: 28px 24px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+  }
+  .header {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  .field { margin-bottom: 18px; }
+  .label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .radio-group {
+    display: flex;
+    gap: 10px;
+  }
+  .radio-label {
+    flex: 1;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 13px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+  }
+  .radio-label input { display: none; }
+  .radio-label.active {
+    border-color: var(--accent);
+    background-color: rgba(59, 130, 246, 0.15);
+    font-weight: 600;
+  }
+  .text-input {
+    width: 100%;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 16px;
+    outline: none;
+  }
+  .text-input:focus { border-color: var(--accent); }
+  .split-info {
+    display: none;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .split-info span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #38bdf8;
+    font-weight: bold;
+  }
+  .result-box {
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 12px;
+    word-break: break-all;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    color: #e2e8f0;
+    min-height: 64px;
+  }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .copy-btn {
+    width: 100%;
+    padding: 15px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .copy-btn.copied { background-color: var(--success); }
+  .copy-btn:disabled { background-color: #475569; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="header">NFC用URL作成（完全ローカル処理）</div>
+
+  <div class="field">
+    <span class="label">使用するページ形式</span>
+    <div class="radio-group">
+      <label class="radio-label active" id="mode1Label">
+        <input type="radio" name="mode" value="v1" checked>そのまま（通常版）
+      </label>
+      <label class="radio-label" id="mode2Label">
+        <input type="radio" name="mode" value="v2">末尾1文字分離（2/）
+      </label>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="secretInput" class="label">パスワード（完成形の文字列を入力）</label>
+    <input type="text" id="secretInput" class="text-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="例: TestPass123X">
+  </div>
+
+  <div class="split-info" id="splitInfo">
+    URL埋め込み部分: <span id="basePart"></span><br>
+    手動入力する末尾1文字: <span id="suffixPart"></span>
+  </div>
+
+  <div class="field">
+    <span class="label">生成されたNFC書き込み用URL</span>
+    <div class="result-box" id="resultUrl">文字列を入力するとURLが生成されます</div>
+    <div class="meta">
+      <span>通信状態: オフライン完結</span>
+      <span id="byteCount">0 バイト</span>
+    </div>
+  </div>
+
+  <button type="button" id="copyBtn" class="copy-btn" disabled>URLをコピー</button>
+</div>
+
+<script>
+  // 現在の設置場所からベースURLを自動判定（例: https://mhkome-cloud.github.io/nfc-copy/）
+  const rootUrl = location.origin + location.pathname.replace(/\/gen\/.*$/, '/');
+
+  const modeRadios = document.querySelectorAll('input[name="mode"]');
+  const mode1Label = document.getElementById('mode1Label');
+  const mode2Label = document.getElementById('mode2Label');
+  const secretInput = document.getElementById('secretInput');
+  const splitInfo = document.getElementById('splitInfo');
+  const b
+asePart = document.getElementById('basePart');
+  const suffixPart = document.getElementById('suffixPart');
+  const resultUrl = document.getElementById('resultUrl');
+  const byteCount = document.getElementById('byteCount');
+  const copyBtn = document.getElementById('copyBtn');
+
+  let generatedUrl = "";
+
+  function update() {
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    mode1Label.classList.toggle('active', mode === 'v1');
+    mode2Label.classList.toggle('active', mode === 'v2');
+
+    const raw = secretInput.value;
+
+    if (!raw) {
+      splitInfo.style.display = "none";
+      resultUrl.textContent = "文字列を入力するとURLが生成されます";
+      resultUrl.style.color = "#94a3b8";
+      byteCount.textContent = "0 バイト";
+      copyBtn.disabled = true;
+      generatedUrl = "";
+      return;
+    }
+
+    if (mode === 'v2') {
+      if (raw.length < 2) {
+        splitInfo.style.display = "none";
+        resultUrl.textContent = "2文字以上入力してください";
+        resultUrl.style.color = "#fbbf24";
+        byteCount.textContent = "0 バイト";
+        copyBtn.disabled = true;
+        generatedUrl = "";
+        return;
+      }
+      const base = raw.slice(0, -1);
+      const suffix = raw.slice(-1);
+      splitInfo.style.display = "block";
+      basePart.textContent = base;
+      suffixPart.textContent = suffix;
+      generatedUrl = rootUrl + "2/#" + encodeURIComponent(base);
+    } else {
+      splitInfo.style.display = "none";
+      generatedUrl = rootUrl + "#" + encodeURIComponent(raw);
+    }
+
+    resultUrl.textContent = generatedUrl;
+    resultUrl.style.color = "#e2e8f0";
+
+    const bytes = new TextEncoder().encode(generatedUrl).length;
+    byteCount.textContent = bytes + " バイト";
+    copyBtn.disabled = false;
+  }
+
+  modeRadios.forEach(r => r.addEventListener('change', update));
+  secretInput.addEventListener('input', update);
+
+  copyBtn.addEventListener('click', async () => {
+    if (!generatedUrl) return;
+    try {
+      await navigator.clipboard.writeText(generatedUrl);
+      copyBtn.textContent = "URLをコピーしました";
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        copyBtn.textContent = "URLをコピー";
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    } catch (e) {
+      copyBtn.textContent = "コピー失敗";
+    }
+  });
+</script>
+
+</body>
+</html>
